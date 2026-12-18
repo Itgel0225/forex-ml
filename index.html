@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Forex ML — өдрийн тайлан</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1c1c1a; --mute:#75736d; --line:#e4e2dc; --up:#1f8a4c; --down:#c8402f; --acc:#2d5bd7; --warn:#fff4e5; --warnline:#f0b35b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141413; --card:#1f1f1d; --ink:#ecebe6; --mute:#9a988f; --line:#33322f; --up:#4cc47f; --down:#ef6b5a; --acc:#7a9cff; --warn:#3a2c14; --warnline:#a87a2f; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding:env(safe-area-inset-top) 0 24px; }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:4px 0 2px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 10px; font-weight:600; }
+  .sub { color:var(--mute); font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:12px; }
+  .alert { background:var(--warn); border-color:var(--warnline); font-size:14px; }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .kpi .v { font-size:24px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .kpi .l { font-size:12px; color:var(--mute); }
+  .up { color:var(--up); } .down { color:var(--down); }
+  svg { width:100%; display:block; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:14px; }
+  td, th { padding:7px 4px; border-bottom:1px solid var(--line); text-align:right; }
+  td:first-child, th:first-child { text-align:left; }
+  th { font-size:12px; color:var(--mute); font-weight:500; }
+  tr:last-child td { border-bottom:none; }
+  .tag { display:inline-block; min-width:56px; text-align:center; font-size:12px; font-weight:600; padding:2px 6px; border-radius:6px; }
+  .tag.LONG { background:color-mix(in srgb, var(--up) 15%, transparent); color:var(--up); }
+  .tag.SHORT { background:color-mix(in srgb, var(--down) 15%, transparent); color:var(--down); }
+  .tag.flat { color:var(--mute); }
+  .legend { display:flex; gap:14px; font-size:12px; color:var(--mute); margin-top:6px; }
+  .legend i { display:inline-block; width:12px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+  .foot { color:var(--mute); font-size:12px; margin-top:16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Forex ML — өдрийн тайлан</h1>
+  <div class="sub" id="meta">Ачаалж байна…</div>
+  <div id="alert"></div>
+
+  <section class="card">
+    <h2>Бодит дохионы ашиг / алдагдал</h2>
+    <div class="kpis">
+      <div class="kpi"><div class="v" id="liveTotal">—</div><div class="l" id="liveTotalL">Нийт ($10,000 данс)</div></div>
+      <div class="kpi"><div class="v" id="liveLast">—</div><div class="l" id="liveLastL">Сүүлийн өдөр</div></div>
+    </div>
+    <div class="sub" id="liveNote" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Моделийн гүйцэтгэл (Sharpe)</h2>
+    <table id="sharpe"><tr><th></th><th>3 сар</th><th>6 сар</th><th>1 жил</th></tr></table>
+  </section>
+
+  <section class="card">
+    <h2>Дансны үлдэгдэл 2025 оноос ($10,000-аас)</h2>
+    <div id="equity"></div>
+    <div class="legend"><span><i style="background:var(--acc)"></i>Эцсийн модел</span><span><i style="background:var(--mute)"></i>Эрсдэлийн давхаргагүй</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Өдрийн ашиг / алдагдал — сүүлийн 60 өдөр</h2>
+    <div id="bars"></div>
+  </section>
+
+  <section class="card">
+    <h2>Өнөөдрийн дохио</h2>
+    <table id="signals"><tr><th>Хэрэгсэл</th><th>Чиглэл</th><th>Хэмжээ</th></tr></table>
+  </section>
+
+  <section class="card">
+    <h2>Сар бүрийн ашиг / алдагдал</h2>
+    <table id="monthly"><tr><th>Сар</th><th>$</th></tr></table>
+  </section>
+
+  <p class="foot">Жинхэнэ мөнгөгүй (paper trading) туршилт. Walk-forward таамаг, бодит зардал, хүүгийн орлого/swap тооцсон. Санхүүгийн зөвлөгөө биш.</p>
+</main>
+<script>
+const fmt$ = v => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString("en-US", {maximumFractionDigits: 2, minimumFractionDigits: 2});
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const el = id => document.getElementById(id);
+
+function lineChart(series, colors, labels) {
+  const W = 680, H = 220, P = {l: 52, r: 8, t: 8, b: 22};
+  const all = series.flat(), lo = Math.min(...all), hi = Math.max(...all), n = series[0].length;
+  const x = i => P.l + i / (n - 1) * (W - P.l - P.r), y = v => P.t + (hi - v) / (hi - lo || 1) * (H - P.t - P.b);
+  let g = "";
+  for (let k = 0; k <= 3; k++) { const v = lo + (hi - lo) * k / 3;
+    g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="${css('--line')}"/>` +
+         `<text x="${P.l - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="${css('--mute')}">${Math.round(v).toLocaleString()}</text>`; }
+  [0, Math.floor(n / 2), n - 1].forEach(i => g += `<text x="${x(i)}" y="${H - 4}" font-size="11" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" fill="${css('--mute')}">${labels[i]}</text>`);
+  series.forEach((s, j) => g += `<polyline fill="none" stroke="${colors[j]}" stroke-width="${j ? 1.2 : 2}" points="${s.map((v, i) => x(i).toFixed(1) + "," + y(v).toFixed(1)).join(" ")}"/>`);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Дансны үлдэгдлийн график">${g}</svg>`;
+}
+
+function barChart(vals, labels) {
+  const W = 680, H = 180, P = {l: 44, r: 8, t: 8, b: 22}, n = vals.length;
+  const m = Math.max(...vals.map(Math.abs)) || 1, bw = (W - P.l - P.r) / n;
+  const y = v => P.t + (m - v) / (2 * m) * (H - P.t - P.b), z = y(0);
+  let g = `<line x1="${P.l}" x2="${W - P.r}" y1="${z}" y2="${z}" stroke="${css('--line')}"/>` +
+          `<text x="${P.l - 6}" y="${y(m) + 8}" font-size="11" text-anchor="end" fill="${css('--mute')}">+${m.toFixed(0)}</text>` +
+          `<text x="${P.l - 6}" y="${y(-m)}" font-size="11" text-anchor="end" fill="${css('--mute')}">−${m.toFixed(0)}</text>`;
+  vals.forEach((v, i) => { const top = Math.min(y(v), z), h = Math.max(Math.abs(y(v) - z), 1);
+    g += `<rect x="${P.l + i * bw + 1}" y="${top}" width="${Math.max(bw - 2, 1)}" height="${h}" rx="1.5" fill="${v >= 0 ? css('--up') : css('--down')}"><title>${labels[i]}: ${fmt$(v)}</title></rect>`; });
+  g += `<text x="${P.l}" y="${H - 4}" font-size="11" fill="${css('--mute')}">${labels[0]}</text><text x="${W - P.r}" y="${H - 4}" font-size="11" text-anchor="end" fill="${css('--mute')}">${labels[n - 1]}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Өдрийн ашиг алдагдлын график">${g}</svg>`;
+}
+
+fetch("data.json?t=" + Date.now()).then(r => r.json()).then(d => {
+  el("meta").textContent = `Шинэчилсэн: ${d.updated} · Дохионы өдөр: ${d.signal_date}`;
+  if (d.alert) el("alert").innerHTML = `<div class="card alert">⚠️ ${d.alert.replace(/^\[[^\]]+\]\s*/, "")}</div>`;
+
+  const L = d.live;
+  if (L.days > 0) {
+    el("liveTotal").textContent = fmt$(L.total); el("liveTotal").className = "v " + cls(L.total);
+    const last = L.daily_pnl[L.daily_pnl.length - 1];
+    el("liveLast").textContent = fmt$(last); el("liveLast").className = "v " + cls(last);
+    el("liveLastL").textContent = "Сүүлийн өдөр (" + L.dates[L.dates.length - 1] + ")";
+    el("liveNote").textContent = `${L.days} өдөр шалгагдсан` + (L.sharpe !== null ? ` · Sharpe ${L.sharpe}` : "");
+  } else el("liveNote").textContent = "Дохионы дараагийн өдрийн хаалт гарсны дараа энд бодит үр дүн гарч эхэлнэ.";
+
+  const M = d.model, names = {ensemble: "Эцсийн модел", gross: "Давхаргагүй"};
+  for (const [k, s] of Object.entries(M.sharpe)) {
+    const c = v => v === null ? "<td>—</td>" : `<td class="${cls(v)}">${v.toFixed(2)}</td>`;
+    el("sharpe").insertAdjacentHTML("beforeend", `<tr><td>${names[k] || k}</td>${c(s["3m"])}${c(s["6m"])}${c(s["1y"])}</tr>`);
+  }
+  el("equity").innerHTML = lineChart([M.equity_ensemble, M.equity_gross], [css("--acc"), css("--mute")], M.dates);
+  const k = 60, pnl = M.daily_pnl.slice(-k), lab = M.dates.slice(-k);
+  el("bars").innerHTML = barChart(pnl, lab);
+
+  d.signals.forEach(s => el("signals").insertAdjacentHTML("beforeend",
+    `<tr><td>${s.asset}</td><td><span class="tag ${s.direction === "—" ? "flat" : s.direction}">${s.direction === "—" ? "хүлээх" : s.direction}</span></td><td>${s.size.toFixed(2)}</td></tr>`));
+  M.monthly.slice().reverse().forEach(m => el("monthly").insertAdjacentHTML("beforeend",
+    `<tr><td>${m.month}</td><td class="${cls(m.pnl)}">${fmt$(m.pnl)}</td></tr>`));
+}).catch(e => el("meta").textContent = "Өгөгдөл ачаалж чадсангүй: " + e);
+</script>
+</body>
+</html>
